@@ -60,6 +60,68 @@ if (topics) {
   highlight();
 }
 
+/* The field model moves to the project that is open and loads its close-up on top.
+   build_site.py writes each position. Without JavaScript the list and the pins still link to the projects. */
+const explorer = document.querySelector('.explorer');
+if (explorer) {
+  const model = explorer.querySelector('.model');
+  const world = explorer.querySelector('.world');
+  const whole = explorer.querySelector('.whole');
+  const stops = [...explorer.querySelectorAll('.stop[data-view]')];
+  const pins = explorer.querySelectorAll('.pin');
+
+  function load(stop) {
+    if (stop.dataset.loaded) return;
+    stop.dataset.loaded = 'true';
+    const image = new Image();
+    image.className = 'close-up';
+    image.alt = '';
+    image.style.cssText = stop.dataset.part;
+    image.src = stop.dataset.image;
+    image.decode().then(() => world.append(image), () => delete stop.dataset.loaded);
+  }
+  function look() {
+    const stop = stops.find(item => item.open);
+    world.style.transform = stop ? stop.dataset.view : '';
+    explorer.classList.toggle('zoomed', Boolean(stop));
+    whole.hidden = !stop;
+    if (stop) load(stop);
+  }
+  function zoomOut() {
+    const stop = stops.find(item => item.open);
+    if (!stop) return;
+    stop.open = false;
+    if (document.activeElement === whole) stop.firstElementChild.focus({ preventScroll: true });
+  }
+  stops.forEach((stop, i) => {
+    stop.addEventListener('toggle', () => {
+      // Browsers without exclusive <details> groups need the others closed here.
+      if (stop.open) for (const other of stops) if (other !== stop) other.open = false;
+      look();
+    });
+    for (const [target, near] of [[stop, pins[i]], [pins[i], stop]]) {
+      target.addEventListener('pointerenter', () => { near.classList.add('near'); load(stop); });
+      target.addEventListener('pointerleave', () => near.classList.remove('near'));
+    }
+    pins[i].addEventListener('click', event => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      event.stopPropagation();
+      stop.open = true;
+    });
+  });
+  model.addEventListener('click', zoomOut);
+}
+
+const ripeness = document.querySelector('.ripeness');
+if (ripeness) {
+  const slider = ripeness.querySelector('input');
+  const ripen = () => ripeness.style.setProperty('--v', slider.valueAsNumber * .08);
+  slider.addEventListener('input', ripen);
+  ripen();
+  slider.parentElement.hidden = false;
+}
+
 const comparison = document.querySelector('.comparison');
 if (comparison) {
   const slider = comparison.querySelector('input');
@@ -91,6 +153,7 @@ if (demo) {
   const stages = ['Collecting chill', 'Warming up', 'Buds opening', 'Flowering', 'Berries growing', 'Harvest', 'After harvest'];
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const axes = demo.querySelectorAll('.season-axis');
+  const marker = demo.querySelector('.locator i');
   let site, rows, start, duration;
 
   // Use a non-leap calendar, as in the model. Each boundary is the first day of the next stage.
@@ -153,6 +216,9 @@ if (demo) {
   function showSite() {
     site = sites[locationSelect.selectedIndex];
     rows = site.winters.map(boundaries);
+    const { pin } = locationSelect.selectedOptions[0].dataset;
+    marker.hidden = !pin;
+    if (pin) marker.style.cssText = pin;
     start = site.hemisphere === 'north' ? Date.UTC(2000, 10, 1) : Date.UTC(2001, 3, 1);
     const lastHarvest = Math.max(...site.winters.map(w => w.harvestEnd));
     const d = new Date(start);
